@@ -1,3 +1,4 @@
+
 import type { Config } from "tailwindcss";
 
 export default {
@@ -61,6 +62,30 @@ export default {
 					'accent-foreground': 'hsl(var(--sidebar-accent-foreground))',
 					border: 'hsl(var(--sidebar-border))',
 					ring: 'hsl(var(--sidebar-ring))'
+				},
+				warm: {
+					50: '#fef7f0',
+					100: '#feebd0',
+					200: '#fdd5a1',
+					300: '#fbb867',
+					400: '#f8983e',
+					500: '#f37b1a',
+					600: '#e36011',
+					700: '#bc4810',
+					800: '#943815',
+					900: '#793014',
+				},
+				peach: {
+					50: '#fef4f2',
+					100: '#fde8e2',
+					200: '#fbd5cb',
+					300: '#f7b9a6',
+					400: '#f08971',
+					500: '#e76444',
+					600: '#d54726',
+					700: '#b13619',
+					800: '#92301a',
+					900: '#782e1c',
 				}
 			},
 			borderRadius: {
@@ -84,11 +109,26 @@ export default {
 					to: {
 						height: '0'
 					}
+				},
+				'typing': {
+					'0%, 50%': { opacity: '1' },
+					'51%, 100%': { opacity: '0' }
+				},
+				'fade-in': {
+					'0%': { opacity: '0', transform: 'translateY(10px)' },
+					'100%': { opacity: '1', transform: 'translateY(0)' }
+				},
+				'slide-up': {
+					'0%': { transform: 'translateY(100%)' },
+					'100%': { transform: 'translateY(0)' }
 				}
 			},
 			animation: {
 				'accordion-down': 'accordion-down 0.2s ease-out',
-				'accordion-up': 'accordion-up 0.2s ease-out'
+				'accordion-up': 'accordion-up 0.2s ease-out',
+				'typing': 'typing 1.5s infinite',
+				'fade-in': 'fade-in 0.6s ease-out',
+				'slide-up': 'slide-up 0.4s ease-out'
 			}
 		}
 	},
