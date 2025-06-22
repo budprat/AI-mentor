@@ -104,7 +104,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
 
       const loadedMessages: Message[] = data.map(msg => ({
         id: msg.id,
-        content: msg.content,
+        content: msg.content || '', // Ensure content is never null
         isUser: msg.is_user,
         timestamp: new Date(msg.created_at),
         isSaved: msg.is_saved
@@ -129,7 +129,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
         .from('messages')
         .insert({
           conversation_id: conversationId,
-          content: message.content,
+          content: message.content || '', // Ensure content is never null
           is_user: message.isUser,
           is_saved: message.isSaved || false
         });
@@ -168,7 +168,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
 
     const userMessage: Message = {
       id: Date.now().toString(),
-      content: inputMessage,
+      content: inputMessage.trim(), // Ensure content is trimmed and not empty
       isUser: true,
       timestamp: new Date()
     };
@@ -189,6 +189,22 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
     try {
       console.log('Sending message to n8n webhook:', inputMessage);
       
+      // Prepare conversation history for context, ensuring no null content
+      const conversationHistory = messages
+        .filter(msg => msg.content && msg.content.trim()) // Filter out any messages with null/empty content
+        .map(msg => ({
+          role: msg.isUser ? 'user' : 'assistant',
+          content: msg.content.trim()
+        }));
+
+      // Add current message to history
+      conversationHistory.push({
+        role: 'user',
+        content: inputMessage.trim()
+      });
+
+      console.log('Conversation history:', conversationHistory);
+      
       const response = await fetch('https://sankhya.app.n8n.cloud/webhook/094fdf6d-4b0b-484a-a80f-2e214a88fa80', {
         method: 'POST',
         headers: {
@@ -196,7 +212,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
           'Accept': 'application/json',
         },
         body: JSON.stringify({
-          message: inputMessage,
+          message: inputMessage.trim(),
+          conversationHistory: conversationHistory,
           timestamp: new Date().toISOString(),
           sessionId: conversationId,
           origin: window.location.origin
@@ -237,10 +254,10 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
         }
       }
 
-      if (aiResponse) {
+      if (aiResponse && aiResponse.trim()) {
         const aiMessage: Message = {
           id: (Date.now() + 1).toString(),
-          content: aiResponse,
+          content: aiResponse.trim(), // Ensure content is trimmed
           isUser: false,
           timestamp: new Date()
         };
