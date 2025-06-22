@@ -102,13 +102,16 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
 
       if (error) throw error;
 
-      const loadedMessages: Message[] = data.map(msg => ({
-        id: msg.id,
-        content: msg.content || '', // Ensure content is never null
-        isUser: msg.is_user,
-        timestamp: new Date(msg.created_at),
-        isSaved: msg.is_saved
-      }));
+      // Filter out any messages with null or empty content and ensure content is always a string
+      const loadedMessages: Message[] = data
+        .filter(msg => msg.content && typeof msg.content === 'string' && msg.content.trim())
+        .map(msg => ({
+          id: msg.id,
+          content: msg.content.trim(),
+          isUser: msg.is_user,
+          timestamp: new Date(msg.created_at),
+          isSaved: msg.is_saved
+        }));
 
       setMessages(loadedMessages);
       setCurrentConversationId(conversationId);
@@ -125,11 +128,17 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
 
   const saveMessage = async (message: Message, conversationId: string) => {
     try {
+      // Only save messages with valid content
+      if (!message.content || !message.content.trim()) {
+        console.warn('Attempted to save message with empty content, skipping...');
+        return;
+      }
+
       await supabase
         .from('messages')
         .insert({
           conversation_id: conversationId,
-          content: message.content || '', // Ensure content is never null
+          content: message.content.trim(),
           is_user: message.isUser,
           is_saved: message.isSaved || false
         });
@@ -166,9 +175,10 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
       if (!conversationId) return;
     }
 
+    const trimmedMessage = inputMessage.trim();
     const userMessage: Message = {
       id: Date.now().toString(),
-      content: inputMessage.trim(), // Ensure content is trimmed and not empty
+      content: trimmedMessage,
       isUser: true,
       timestamp: new Date()
     };
@@ -180,31 +190,47 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
     
     // Update conversation title with first message
     if (messages.length === 0) {
-      await updateConversationTitle(conversationId, inputMessage);
+      await updateConversationTitle(conversationId, trimmedMessage);
     }
 
     setInputMessage('');
     setIsLoading(true);
 
     try {
-      console.log('Sending message to n8n webhook:', inputMessage);
+      console.log('Sending message to n8n webhook:', trimmedMessage);
       
-      // Prepare conversation history for context, ensuring no null content
-      const conversationHistory = messages
-        .filter(msg => msg.content && msg.content.trim()) // Filter out any messages with null/empty content
-        .map(msg => ({
-          role: msg.isUser ? 'user' : 'assistant',
-          content: msg.content.trim()
-        }));
+      // Prepare conversation history for context with strict validation
+      const validMessages = messages.filter(msg => 
+        msg.content && 
+        typeof msg.content === 'string' && 
+        msg.content.trim().length > 0
+      );
+
+      const conversationHistory = validMessages.map(msg => ({
+        role: msg.isUser ? 'user' : 'assistant',
+        content: msg.content.trim()
+      }));
 
       // Add current message to history
       conversationHistory.push({
         role: 'user',
-        content: inputMessage.trim()
+        content: trimmedMessage
       });
 
       console.log('Conversation history:', conversationHistory);
       
+      // Validate that all messages in history have valid content
+      const hasInvalidContent = conversationHistory.some(msg => 
+        !msg.content || 
+        typeof msg.content !== 'string' || 
+        msg.content.trim().length === 0
+      );
+
+      if (hasInvalidContent) {
+        console.error('Invalid content detected in conversation history');
+        throw new Error('Invalid content in conversation history');
+      }
+
       const response = await fetch('https://sankhya.app.n8n.cloud/webhook/094fdf6d-4b0b-484a-a80f-2e214a88fa80', {
         method: 'POST',
         headers: {
@@ -212,7 +238,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
           'Accept': 'application/json',
         },
         body: JSON.stringify({
-          message: inputMessage.trim(),
+          message: trimmedMessage,
           conversationHistory: conversationHistory,
           timestamp: new Date().toISOString(),
           sessionId: conversationId,
@@ -254,10 +280,10 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
         }
       }
 
-      if (aiResponse && aiResponse.trim()) {
+      if (aiResponse && typeof aiResponse === 'string' && aiResponse.trim()) {
         const aiMessage: Message = {
           id: (Date.now() + 1).toString(),
-          content: aiResponse.trim(), // Ensure content is trimmed
+          content: aiResponse.trim(),
           isUser: false,
           timestamp: new Date()
         };
@@ -339,8 +365,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
               .eq('id', messageId)
               .then(() => {
                 toast({
-                  title: updatedMsg.isSaved ? "Advice saved!" : "Advice removed",
-                  description: updatedMsg.isSaved ? "Added to your personal dashboard." : "Removed from your dashboard.",
+                title: updatedMsg.isSaved ? "Advice saved!" : "Advice removed",
+                description: updatedMsg.isSaved ? "Added to your personal dashboard." : "Removed from your dashboard.",
                 });
               });
           }
