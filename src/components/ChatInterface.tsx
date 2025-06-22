@@ -1,4 +1,3 @@
-
 import React, { useState, useRef, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -209,8 +208,13 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
       let aiResponse = '';
       
       if (response.ok) {
+        // First, get the response as text to avoid stream consumption issues
+        const responseText = await response.text();
+        console.log('Response text:', responseText);
+        
         try {
-          const data = await response.json();
+          // Try to parse the text as JSON
+          const data = JSON.parse(responseText);
           console.log('Parsed response data:', data);
           
           if (Array.isArray(data) && data.length > 0 && data[0].output) {
@@ -227,10 +231,9 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
             aiResponse = data;
           }
         } catch (parseError) {
-          console.warn('Could not parse JSON response, trying text:', parseError);
-          const textData = await response.text();
-          console.log('Text response:', textData);
-          aiResponse = textData;
+          console.warn('Could not parse JSON response, using text directly:', parseError);
+          // If JSON parsing fails, use the text response directly
+          aiResponse = responseText;
         }
       }
 
