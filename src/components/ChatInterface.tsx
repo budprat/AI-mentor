@@ -104,15 +104,26 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
 
       // Filter out any messages with null or empty content and ensure content is always a string
       const loadedMessages: Message[] = data
-        .filter(msg => msg.content && typeof msg.content === 'string' && msg.content.trim())
+        .filter(msg => {
+          const hasValidContent = msg.content && 
+            typeof msg.content === 'string' && 
+            msg.content.trim().length > 0;
+          
+          if (!hasValidContent) {
+            console.warn('Filtering out message with invalid content:', msg);
+          }
+          
+          return hasValidContent;
+        })
         .map(msg => ({
           id: msg.id,
-          content: msg.content.trim(),
+          content: String(msg.content).trim(),
           isUser: msg.is_user,
           timestamp: new Date(msg.created_at),
           isSaved: msg.is_saved
         }));
 
+      console.log('Loaded messages after filtering:', loadedMessages);
       setMessages(loadedMessages);
       setCurrentConversationId(conversationId);
       setShowHistory(false);
@@ -129,16 +140,19 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
   const saveMessage = async (message: Message, conversationId: string) => {
     try {
       // Only save messages with valid content
-      if (!message.content || !message.content.trim()) {
-        console.warn('Attempted to save message with empty content, skipping...');
+      if (!message.content || typeof message.content !== 'string' || !message.content.trim()) {
+        console.warn('Attempted to save message with invalid content, skipping...', message);
         return;
       }
+
+      const trimmedContent = message.content.trim();
+      console.log('Saving message with content:', trimmedContent);
 
       await supabase
         .from('messages')
         .insert({
           conversation_id: conversationId,
-          content: message.content.trim(),
+          content: trimmedContent,
           is_user: message.isUser,
           is_saved: message.isSaved || false
         });
@@ -199,37 +213,67 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
     try {
       console.log('Sending message to n8n webhook:', trimmedMessage);
       
-      // Prepare conversation history for context with strict validation
-      const validMessages = messages.filter(msg => 
-        msg.content && 
-        typeof msg.content === 'string' && 
-        msg.content.trim().length > 0
-      );
-
-      const conversationHistory = validMessages.map(msg => ({
-        role: msg.isUser ? 'user' : 'assistant',
-        content: msg.content.trim()
-      }));
-
-      // Add current message to history
-      conversationHistory.push({
-        role: 'user',
-        content: trimmedMessage
+      // Prepare conversation history for context with STRICT validation
+      const validMessages = messages.filter(msg => {
+        const isValid = msg.content && 
+          typeof msg.content === 'string' && 
+          msg.content.trim().length > 0 &&
+          msg.content !== null &&
+          msg.content !== undefined;
+        
+        if (!isValid) {
+          console.warn('Filtering out invalid message from history:', msg);
+        }
+        
+        return isValid;
       });
 
-      console.log('Conversation history:', conversationHistory);
+      console.log('Valid messages for history:', validMessages);
+
+      // Build conversation history with additional validation
+      const conversationHistory = validMessages
+        .map(msg => {
+          const content = String(msg.content).trim();
+          if (!content || content === 'null' || content === 'undefined') {
+            console.warn('Skipping message with invalid content:', msg);
+            return null;
+          }
+          return {
+            role: msg.isUser ? 'user' : 'assistant',
+            content: content
+          };
+        })
+        .filter(msg => msg !== null); // Remove any null entries
+
+      // Add current message to history with validation
+      const currentMessageContent = String(trimmedMessage).trim();
+      if (currentMessageContent && currentMessageContent !== 'null' && currentMessageContent !== 'undefined') {
+        conversationHistory.push({
+          role: 'user',
+          content: currentMessageContent
+        });
+      }
+
+      console.log('Final conversation history being sent:', conversationHistory);
       
-      // Validate that all messages in history have valid content
+      // Final validation - ensure ALL messages have valid content
       const hasInvalidContent = conversationHistory.some(msg => 
         !msg.content || 
         typeof msg.content !== 'string' || 
-        msg.content.trim().length === 0
+        msg.content.trim().length === 0 ||
+        msg.content === 'null' ||
+        msg.content === 'undefined'
       );
 
       if (hasInvalidContent) {
-        console.error('Invalid content detected in conversation history');
-        throw new Error('Invalid content in conversation history');
+        console.error('Invalid content detected in conversation history:', conversationHistory);
+        throw new Error('Invalid content in conversation history - aborting request');
       }
+
+      // Additional safety check - log each message content
+      conversationHistory.forEach((msg, index) => {
+        console.log(`Message ${index} content:`, JSON.stringify(msg.content), 'type:', typeof msg.content);
+      });
 
       const response = await fetch('https://sankhya.app.n8n.cloud/webhook/094fdf6d-4b0b-484a-a80f-2e214a88fa80', {
         method: 'POST',
@@ -238,7 +282,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
           'Accept': 'application/json',
         },
         body: JSON.stringify({
-          message: trimmedMessage,
+          message: currentMessageContent,
           conversationHistory: conversationHistory,
           timestamp: new Date().toISOString(),
           sessionId: conversationId,
