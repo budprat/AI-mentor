@@ -4,11 +4,34 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Sparkles, MessageCircle, BookOpen, Target, TrendingUp, Users } from 'lucide-react';
+import { useAuth } from '@/hooks/useAuth';
+import Auth from '@/components/Auth';
 import ChatInterface from '@/components/ChatInterface';
 
 const Index = () => {
   const [showChat, setShowChat] = useState(false);
+  const { user, loading, signOut } = useAuth();
 
+  // Show loading state
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-warm-50 via-peach-50 to-warm-100 flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-12 h-12 bg-gradient-to-br from-warm-500 to-peach-500 rounded-full flex items-center justify-center mx-auto mb-4">
+            <Sparkles className="h-6 w-6 text-white animate-pulse" />
+          </div>
+          <p className="text-gray-600">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Show auth if user is not logged in
+  if (!user) {
+    return <Auth onAuthSuccess={() => setShowChat(true)} />;
+  }
+
+  // Show chat interface
   if (showChat) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-warm-50 via-peach-50 to-warm-100">
@@ -37,13 +60,17 @@ const Index = () => {
           
           {/* Chat Interface */}
           <div className="flex-1">
-            <ChatInterface />
+            <ChatInterface onSignOut={() => {
+              signOut();
+              setShowChat(false);
+            }} />
           </div>
         </div>
       </div>
     );
   }
 
+  // Show home page for authenticated users
   return (
     <div className="min-h-screen bg-gradient-to-br from-warm-50 via-peach-50 to-warm-100">
       {/* Hero Section */}
@@ -58,12 +85,12 @@ const Index = () => {
             </div>
             
             <h1 className="text-4xl md:text-6xl font-bold text-gray-900 mb-6">
-              Build your
-              <span className="bg-gradient-to-r from-warm-600 to-peach-600 bg-clip-text text-transparent"> AI Journey</span>
+              Welcome back,
+              <span className="bg-gradient-to-r from-warm-600 to-peach-600 bg-clip-text text-transparent"> {user.email?.split('@')[0]}</span>
             </h1>
             
             <p className="text-xl text-gray-700 mb-8 max-w-3xl mx-auto leading-relaxed">
-              Your personal AI Solopreneur Guide. Get personalized advice on AI skills, career paths, 
+              Continue your AI journey with personalized advice, career guidance, 
               and actionable strategies to thrive as an independent professional.
             </p>
             
@@ -73,15 +100,15 @@ const Index = () => {
                 className="bg-gradient-to-r from-warm-500 to-peach-500 hover:from-warm-600 hover:to-peach-600 text-white px-8 py-4 text-lg font-semibold shadow-lg hover:shadow-xl transition-all duration-300"
               >
                 <MessageCircle className="mr-2 h-5 w-5" />
-                Start Your AI Journey
+                Continue Learning
               </Button>
               
               <Button 
                 variant="outline"
+                onClick={signOut}
                 className="border-warm-300 text-warm-700 hover:bg-warm-50 px-8 py-4 text-lg"
               >
-                <BookOpen className="mr-2 h-5 w-5" />
-                Learn More
+                Sign Out
               </Button>
             </div>
 
@@ -109,10 +136,10 @@ const Index = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-12">
             <h2 className="text-3xl font-bold text-gray-900 mb-4">
-              What makes us different?
+              Your AI learning companion
             </h2>
             <p className="text-lg text-gray-600 max-w-2xl mx-auto">
-              Tailored specifically for solopreneurs ready to leverage AI in their business and career.
+              All your conversations are saved and personalized to your journey as a solopreneur.
             </p>
           </div>
 
@@ -122,9 +149,9 @@ const Index = () => {
                 <div className="w-12 h-12 bg-gradient-to-br from-warm-400 to-warm-500 rounded-lg flex items-center justify-center mx-auto mb-4">
                   <Target className="h-6 w-6 text-white" />
                 </div>
-                <h3 className="text-xl font-semibold text-gray-900 mb-3">Personalized AI Learning</h3>
+                <h3 className="text-xl font-semibold text-gray-900 mb-3">Persistent Chat History</h3>
                 <p className="text-gray-600">
-                  Get customized learning paths based on your industry, skills, and goals as a solopreneur.
+                  All your conversations are automatically saved so you can pick up where you left off.
                 </p>
               </CardContent>
             </Card>
@@ -160,17 +187,17 @@ const Index = () => {
       <div className="py-16">
         <div className="max-w-4xl mx-auto text-center px-4 sm:px-6 lg:px-8">
           <h2 className="text-3xl font-bold text-gray-900 mb-4">
-            Ready to accelerate your AI journey?
+            Ready to continue your AI journey?
           </h2>
           <p className="text-lg text-gray-600 mb-8">
-            Join thousands of solopreneurs who are already building successful AI-powered businesses.
+            Pick up where you left off or start a new conversation with your AI guide.
           </p>
           <Button 
             onClick={() => setShowChat(true)}
             className="bg-gradient-to-r from-warm-500 to-peach-500 hover:from-warm-600 hover:to-peach-600 text-white px-8 py-4 text-lg font-semibold shadow-lg hover:shadow-xl transition-all duration-300"
           >
             <MessageCircle className="mr-2 h-5 w-5" />
-            Start Chatting Now
+            Start Chatting
           </Button>
         </div>
       </div>

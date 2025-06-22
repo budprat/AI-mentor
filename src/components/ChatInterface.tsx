@@ -1,9 +1,12 @@
+
 import React, { useState, useRef, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
-import { Send, Bookmark, BookmarkCheck, Lightbulb, TrendingUp, Target } from 'lucide-react';
+import { Send, Lightbulb, TrendingUp, Target, LogOut, History } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/hooks/useAuth';
 import MessageBubble from './MessageBubble';
 import TypingIndicator from './TypingIndicator';
 
@@ -15,13 +18,27 @@ interface Message {
   isSaved?: boolean;
 }
 
-const ChatInterface = () => {
+interface Conversation {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface ChatInterfaceProps {
+  onSignOut: () => void;
+}
+
+const ChatInterface: React.FC<ChatInterfaceProps> = ({ onSignOut }) => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputMessage, setInputMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [savedMessages, setSavedMessages] = useState<Message[]>([]);
+  const [currentConversationId, setCurrentConversationId] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
+  const { user } = useAuth();
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -31,8 +48,124 @@ const ChatInterface = () => {
     scrollToBottom();
   }, [messages]);
 
+  useEffect(() => {
+    if (user) {
+      loadConversations();
+    }
+  }, [user]);
+
+  const loadConversations = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('conversations')
+        .select('*')
+        .order('updated_at', { ascending: false });
+
+      if (error) throw error;
+      setConversations(data || []);
+    } catch (error) {
+      console.error('Error loading conversations:', error);
+    }
+  };
+
+  const createNewConversation = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('conversations')
+        .insert({ user_id: user?.id, title: 'New Conversation' })
+        .select()
+        .single();
+
+      if (error) throw error;
+      
+      setCurrentConversationId(data.id);
+      setMessages([]);
+      loadConversations();
+      return data.id;
+    } catch (error) {
+      console.error('Error creating conversation:', error);
+      toast({
+        title: "Error",
+        description: "Failed to create new conversation",
+        variant: "destructive"
+      });
+      return null;
+    }
+  };
+
+  const loadConversation = async (conversationId: string) => {
+    try {
+      const { data, error } = await supabase
+        .from('messages')
+        .select('*')
+        .eq('conversation_id', conversationId)
+        .order('created_at', { ascending: true });
+
+      if (error) throw error;
+
+      const loadedMessages: Message[] = data.map(msg => ({
+        id: msg.id,
+        content: msg.content,
+        isUser: msg.is_user,
+        timestamp: new Date(msg.created_at),
+        isSaved: msg.is_saved
+      }));
+
+      setMessages(loadedMessages);
+      setCurrentConversationId(conversationId);
+      setShowHistory(false);
+    } catch (error) {
+      console.error('Error loading conversation:', error);
+      toast({
+        title: "Error",
+        description: "Failed to load conversation",
+        variant: "destructive"
+      });
+    }
+  };
+
+  const saveMessage = async (message: Message, conversationId: string) => {
+    try {
+      await supabase
+        .from('messages')
+        .insert({
+          conversation_id: conversationId,
+          content: message.content,
+          is_user: message.isUser,
+          is_saved: message.isSaved || false
+        });
+    } catch (error) {
+      console.error('Error saving message:', error);
+    }
+  };
+
+  const updateConversationTitle = async (conversationId: string, firstMessage: string) => {
+    try {
+      const title = firstMessage.slice(0, 50) + (firstMessage.length > 50 ? '...' : '');
+      await supabase
+        .from('conversations')
+        .update({ 
+          title,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', conversationId);
+      
+      loadConversations();
+    } catch (error) {
+      console.error('Error updating conversation title:', error);
+    }
+  };
+
   const handleSendMessage = async () => {
     if (!inputMessage.trim()) return;
+
+    let conversationId = currentConversationId;
+    
+    // Create new conversation if none exists
+    if (!conversationId) {
+      conversationId = await createNewConversation();
+      if (!conversationId) return;
+    }
 
     const userMessage: Message = {
       id: Date.now().toString(),
@@ -42,12 +175,20 @@ const ChatInterface = () => {
     };
 
     setMessages(prev => [...prev, userMessage]);
+    
+    // Save user message
+    await saveMessage(userMessage, conversationId);
+    
+    // Update conversation title with first message
+    if (messages.length === 0) {
+      await updateConversationTitle(conversationId, inputMessage);
+    }
+
     setInputMessage('');
     setIsLoading(true);
 
     try {
       console.log('Sending message to n8n webhook:', inputMessage);
-      console.log('Webhook URL:', 'https://sankhya.app.n8n.cloud/webhook/094fdf6d-4b0b-484a-a80f-2e214a88fa80');
       
       const response = await fetch('https://sankhya.app.n8n.cloud/webhook/094fdf6d-4b0b-484a-a80f-2e214a88fa80', {
         method: 'POST',
@@ -58,14 +199,12 @@ const ChatInterface = () => {
         body: JSON.stringify({
           message: inputMessage,
           timestamp: new Date().toISOString(),
-          sessionId: Date.now().toString(),
+          sessionId: conversationId,
           origin: window.location.origin
         }),
       });
 
       console.log('Response received:', response);
-      console.log('Response status:', response.status);
-      console.log('Response ok:', response.ok);
 
       let aiResponse = '';
       
@@ -74,7 +213,6 @@ const ChatInterface = () => {
           const data = await response.json();
           console.log('Parsed response data:', data);
           
-          // Handle n8n response format: [{"output": "response"}] or {"response": "text"}
           if (Array.isArray(data) && data.length > 0 && data[0].output) {
             aiResponse = data[0].output;
           } else if (data.response) {
@@ -96,7 +234,6 @@ const ChatInterface = () => {
         }
       }
 
-      // Only create a message if we have a response
       if (aiResponse) {
         const aiMessage: Message = {
           id: (Date.now() + 1).toString(),
@@ -107,12 +244,20 @@ const ChatInterface = () => {
 
         setMessages(prev => [...prev, aiMessage]);
         
+        // Save AI message
+        await saveMessage(aiMessage, conversationId);
+        
+        // Update conversation timestamp
+        await supabase
+          .from('conversations')
+          .update({ updated_at: new Date().toISOString() })
+          .eq('id', conversationId);
+
         toast({
           title: "Response received!",
           description: "Your AI Solopreneur Guide has responded.",
         });
       } else {
-        // Show error if no response received
         const errorMessage: Message = {
           id: (Date.now() + 1).toString(),
           content: "I didn't receive a proper response from the server. Please try again.",
@@ -121,6 +266,7 @@ const ChatInterface = () => {
         };
 
         setMessages(prev => [...prev, errorMessage]);
+        await saveMessage(errorMessage, conversationId);
         
         toast({
           title: "No response",
@@ -131,8 +277,6 @@ const ChatInterface = () => {
 
     } catch (error) {
       console.error('Network error details:', error);
-      console.error('Error name:', error.name);
-      console.error('Error message:', error.message);
       
       const errorMessage: Message = {
         id: (Date.now() + 1).toString(),
@@ -142,6 +286,7 @@ const ChatInterface = () => {
       };
 
       setMessages(prev => [...prev, errorMessage]);
+      await saveMessage(errorMessage, conversationId);
       
       toast({
         title: "Connection Error",
@@ -160,24 +305,24 @@ const ChatInterface = () => {
     }
   };
 
-  const toggleSaveMessage = (messageId: string) => {
+  const toggleSaveMessage = async (messageId: string) => {
     setMessages(prevMessages =>
       prevMessages.map(msg => {
         if (msg.id === messageId) {
           const updatedMsg = { ...msg, isSaved: !msg.isSaved };
           
-          if (updatedMsg.isSaved) {
-            setSavedMessages(prev => [...prev, updatedMsg]);
-            toast({
-              title: "Advice saved!",
-              description: "Added to your personal dashboard.",
-            });
-          } else {
-            setSavedMessages(prev => prev.filter(savedMsg => savedMsg.id !== messageId));
-            toast({
-              title: "Advice removed",
-              description: "Removed from your dashboard.",
-            });
+          // Update in database
+          if (currentConversationId) {
+            supabase
+              .from('messages')
+              .update({ is_saved: updatedMsg.isSaved })
+              .eq('id', messageId)
+              .then(() => {
+                toast({
+                  title: updatedMsg.isSaved ? "Advice saved!" : "Advice removed",
+                  description: updatedMsg.isSaved ? "Added to your personal dashboard." : "Removed from your dashboard.",
+                });
+              });
           }
           
           return updatedMsg;
@@ -187,14 +332,121 @@ const ChatInterface = () => {
     );
   };
 
+  const startNewConversation = () => {
+    setCurrentConversationId(null);
+    setMessages([]);
+    setShowHistory(false);
+  };
+
   const suggestedPrompts = [
     { icon: Lightbulb, text: "Help me develop AI writing skills for content creation" },
     { icon: TrendingUp, text: "What AI tools should I learn for my e-commerce business?" },
     { icon: Target, text: "Create a learning plan for AI automation as a solopreneur" }
   ];
 
+  if (showHistory) {
+    return (
+      <div className="flex flex-col h-full">
+        <div className="border-b border-warm-200 bg-white p-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-semibold text-gray-900">Chat History</h2>
+            <div className="flex space-x-2">
+              <Button 
+                variant="outline"
+                onClick={() => setShowHistory(false)}
+                className="border-warm-300 text-warm-700 hover:bg-warm-50"
+              >
+                Back to Chat
+              </Button>
+              <Button 
+                variant="outline"
+                onClick={onSignOut}
+                className="border-warm-300 text-warm-700 hover:bg-warm-50"
+              >
+                <LogOut className="h-4 w-4 mr-2" />
+                Sign Out
+              </Button>
+            </div>
+          </div>
+        </div>
+        
+        <div className="flex-1 overflow-y-auto p-4">
+          <div className="space-y-3 max-w-2xl mx-auto">
+            <Button
+              onClick={startNewConversation}
+              className="w-full bg-gradient-to-r from-warm-500 to-peach-500 hover:from-warm-600 hover:to-peach-600 text-white p-4 mb-6"
+            >
+              Start New Conversation
+            </Button>
+            
+            {conversations.length === 0 ? (
+              <div className="text-center py-8 text-gray-500">
+                No conversations yet. Start your first chat!
+              </div>
+            ) : (
+              conversations.map((conversation) => (
+                <Card 
+                  key={conversation.id}
+                  className="cursor-pointer hover:shadow-md transition-all duration-200 border-warm-200 hover:border-warm-300"
+                  onClick={() => loadConversation(conversation.id)}
+                >
+                  <CardContent className="p-4">
+                    <h3 className="font-medium text-gray-900 mb-1">{conversation.title}</h3>
+                    <p className="text-sm text-gray-500">
+                      {new Date(conversation.updated_at).toLocaleDateString()} at{' '}
+                      {new Date(conversation.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                  </CardContent>
+                </Card>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col h-full">
+      {/* Header */}
+      <div className="border-b border-warm-200 bg-white p-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-semibold text-gray-900">
+              {currentConversationId ? 'Chat Session' : 'New Conversation'}
+            </h2>
+            {user && (
+              <p className="text-sm text-gray-600">Signed in as {user.email}</p>
+            )}
+          </div>
+          <div className="flex space-x-2">
+            <Button 
+              variant="outline"
+              onClick={() => setShowHistory(true)}
+              className="border-warm-300 text-warm-700 hover:bg-warm-50"
+            >
+              <History className="h-4 w-4 mr-2" />
+              History
+            </Button>
+            <Button 
+              variant="outline"
+              onClick={startNewConversation}
+              className="border-warm-300 text-warm-700 hover:bg-warm-50"
+            >
+              New Chat
+            </Button>
+            <Button 
+              variant="outline"
+              onClick={onSignOut}
+              className="border-warm-300 text-warm-700 hover:bg-warm-50"
+            >
+              <LogOut className="h-4 w-4 mr-2" />
+              Sign Out
+            </Button>
+          </div>
+        </div>
+      </div>
+
       {/* Chat Messages */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {messages.length === 0 ? (
