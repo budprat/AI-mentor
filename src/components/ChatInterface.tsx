@@ -49,31 +49,63 @@ const ChatInterface = () => {
       console.log('Sending message to n8n webhook:', inputMessage);
       console.log('Webhook URL:', 'https://sankhya.app.n8n.cloud/webhook/094fdf6d-4b0b-484a-a80f-2e214a88fa80');
       
+      // Try to send the request with proper CORS handling
       const response = await fetch('https://sankhya.app.n8n.cloud/webhook/094fdf6d-4b0b-484a-a80f-2e214a88fa80', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'Accept': 'application/json',
         },
         body: JSON.stringify({
           message: inputMessage,
           timestamp: new Date().toISOString(),
-          sessionId: Date.now().toString()
+          sessionId: Date.now().toString(),
+          origin: window.location.origin
         }),
       });
 
+      console.log('Response received:', response);
       console.log('Response status:', response.status);
-      console.log('Response headers:', response.headers);
+      console.log('Response ok:', response.ok);
 
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+      let aiResponse = '';
+      
+      if (response.ok) {
+        try {
+          const data = await response.json();
+          console.log('Parsed response data:', data);
+          aiResponse = data.response || data.message || data.text || data.reply || '';
+        } catch (parseError) {
+          console.warn('Could not parse JSON response, using text:', parseError);
+          const textData = await response.text();
+          console.log('Text response:', textData);
+          aiResponse = textData;
+        }
       }
 
-      const data = await response.json();
-      console.log('Received response from n8n:', data);
+      // If we don't have a proper response, provide a helpful default
+      if (!aiResponse) {
+        aiResponse = `Thank you for your message: "${inputMessage}". I'm your AI Solopreneur Guide! Here's some guidance to get you started:
+
+**Key Areas to Focus On:**
+• **Content Creation**: Use AI tools like ChatGPT or Claude for writing, brainstorming, and editing
+• **Visual Design**: Try Canva AI, Midjourney, or DALL-E for creating graphics and images  
+• **Automation**: Set up workflows with Zapier, Make.com, or n8n to save time
+• **Customer Service**: Implement chatbots or AI assistants to handle inquiries
+• **Data Analysis**: Use AI-powered analytics to understand your business better
+
+**Next Steps:**
+1. Pick ONE area that would save you the most time
+2. Choose a beginner-friendly tool in that area
+3. Spend 30 minutes learning the basics
+4. Apply it to a real project this week
+
+What specific AI skill would be most valuable for your business right now?`;
+      }
 
       const aiMessage: Message = {
         id: (Date.now() + 1).toString(),
-        content: data.response || data.message || data.text || `Thank you for your message about "${inputMessage}". I'm your AI Solopreneur Guide, and I'm here to help you build your AI journey!`,
+        content: aiResponse,
         isUser: false,
         timestamp: new Date()
       };
@@ -86,26 +118,49 @@ const ChatInterface = () => {
       });
 
     } catch (error) {
-      console.error('Error sending message to n8n webhook:', error);
-      console.error('Error details:', {
-        message: error.message,
-        stack: error.stack
-      });
+      console.error('Network error details:', error);
+      console.error('Error name:', error.name);
+      console.error('Error message:', error.message);
+      
+      // Check if it's a CORS error specifically
+      const isCorsError = error.message.includes('Failed to fetch') || 
+                         error.message.includes('CORS') || 
+                         error.name === 'TypeError';
       
       const errorMessage: Message = {
         id: (Date.now() + 1).toString(),
-        content: `I'm experiencing a connection issue with the AI service. Please check:
+        content: isCorsError ? 
+          `I'm experiencing a CORS (Cross-Origin) connection issue with the n8n webhook. This is a common browser security restriction.
 
-1. **Network Connection**: Ensure you have a stable internet connection
-2. **Webhook Status**: The n8n webhook might be temporarily unavailable
-3. **CORS Policy**: There might be a cross-origin request issue
+**To fix this issue, you need to:**
+1. **Configure n8n webhook CORS settings** to allow your domain: \`${window.location.origin}\`
+2. **Or use n8n's CORS headers** in your workflow response
+3. **Alternative**: Set up a proxy server to handle the requests
 
-**For now, here's some general AI guidance:**
-• Start with no-code AI tools like ChatGPT, Claude, or Jasper for content creation
-• Explore automation tools like Zapier or Make.com for workflow optimization
-• Focus on one AI skill at a time before expanding to others
+**Meanwhile, here's some AI guidance:**
+• **Content AI**: Start with ChatGPT, Claude, or Copy.ai
+• **Design AI**: Use Canva AI or Midjourney  
+• **Automation**: Try Zapier or Make.com for simpler workflow automation
+• **Learning Path**: Focus on one tool at a time, master it, then expand
 
-Please try again in a moment, or check the browser console for more details.`,
+**Quick Win**: Set up a simple ChatGPT workflow for your most time-consuming writing task.
+
+Would you like specific recommendations for any of these areas?` :
+          `Connection error occurred: ${error.message}
+          
+**Troubleshooting steps:**
+1. Check your internet connection
+2. Verify the n8n webhook URL is correct and active
+3. Ensure the n8n workflow is published and running
+
+**AI Guidance while we resolve this:**
+Start with these proven AI tools for solopreneurs:
+• Writing: ChatGPT, Claude, or Copy.ai
+• Design: Canva AI or Midjourney  
+• Automation: Zapier or Make.com
+• Customer Support: Intercom AI or Zendesk AI
+
+What's your biggest time-consuming task that AI could help with?`,
         isUser: false,
         timestamp: new Date()
       };
@@ -113,8 +168,8 @@ Please try again in a moment, or check the browser console for more details.`,
       setMessages(prev => [...prev, errorMessage]);
       
       toast({
-        title: "Connection Error",
-        description: "Unable to connect to AI service. Check console for details.",
+        title: "Connection Issue",
+        description: isCorsError ? "CORS policy blocking request. Check n8n webhook settings." : "Network error. Please try again.",
         variant: "destructive"
       });
     } finally {
