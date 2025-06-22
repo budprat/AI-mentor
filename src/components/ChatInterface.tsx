@@ -47,13 +47,13 @@ const ChatInterface = () => {
 
     try {
       console.log('Sending message to n8n webhook:', inputMessage);
+      console.log('Webhook URL:', 'https://sankhya.app.n8n.cloud/webhook/094fdf6d-4b0b-484a-a80f-2e214a88fa80');
       
       const response = await fetch('https://sankhya.app.n8n.cloud/webhook/094fdf6d-4b0b-484a-a80f-2e214a88fa80', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        mode: 'no-cors', // Add this to handle CORS issues
         body: JSON.stringify({
           message: inputMessage,
           timestamp: new Date().toISOString(),
@@ -62,21 +62,18 @@ const ChatInterface = () => {
       });
 
       console.log('Response status:', response.status);
+      console.log('Response headers:', response.headers);
 
-      // Since we're using no-cors mode, we can't access the response body
-      // We'll assume success and provide a helpful response
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      console.log('Received response from n8n:', data);
+
       const aiMessage: Message = {
         id: (Date.now() + 1).toString(),
-        content: `Thank you for your message about "${inputMessage}". I'm your AI Solopreneur Guide, and I'm here to help you build your AI journey! 
-
-Here are some immediate insights I can share:
-
-• **Skill Development**: Focus on practical AI tools that directly impact your business goals
-• **Learning Path**: Start with no-code AI tools before diving into technical implementations  
-• **Community**: Connect with other AI-focused solopreneurs for shared learning
-• **Action Steps**: Begin with one AI tool this week and master it before moving to the next
-
-What specific AI skill or business challenge would you like to explore further?`,
+        content: data.response || data.message || data.text || `Thank you for your message about "${inputMessage}". I'm your AI Solopreneur Guide, and I'm here to help you build your AI journey!`,
         isUser: false,
         timestamp: new Date()
       };
@@ -84,31 +81,31 @@ What specific AI skill or business challenge would you like to explore further?`
       setMessages(prev => [...prev, aiMessage]);
       
       toast({
-        title: "Connected successfully!",
-        description: "Your AI Solopreneur Guide is ready to help.",
+        title: "Response received!",
+        description: "Your AI Solopreneur Guide has responded.",
       });
 
     } catch (error) {
-      console.error('Error sending message:', error);
+      console.error('Error sending message to n8n webhook:', error);
+      console.error('Error details:', {
+        message: error.message,
+        stack: error.stack
+      });
       
       const errorMessage: Message = {
         id: (Date.now() + 1).toString(),
-        content: `I'm here to help you build your AI journey! While I'm connecting to my full capabilities, I can still provide guidance on AI skills, career paths, and solopreneur strategies.
+        content: `I'm experiencing a connection issue with the AI service. Please check:
 
-**Popular AI Skills for Solopreneurs:**
-• Content Creation (GPT, Claude, Jasper)
-• Design & Visual Content (Midjourney, DALL-E, Canva AI)
-• Automation (Zapier, Make, n8n)
-• Customer Service (Chatbots, AI assistants)
-• Data Analysis (AI-powered analytics tools)
+1. **Network Connection**: Ensure you have a stable internet connection
+2. **Webhook Status**: The n8n webhook might be temporarily unavailable
+3. **CORS Policy**: There might be a cross-origin request issue
 
-**Quick Start Recommendations:**
-1. Choose one AI tool that solves your biggest time-consuming task
-2. Spend 1 hour learning it through tutorials
-3. Use it for 1 week consistently
-4. Then expand to complementary tools
+**For now, here's some general AI guidance:**
+• Start with no-code AI tools like ChatGPT, Claude, or Jasper for content creation
+• Explore automation tools like Zapier or Make.com for workflow optimization
+• Focus on one AI skill at a time before expanding to others
 
-What specific area of your business would benefit most from AI automation?`,
+Please try again in a moment, or check the browser console for more details.`,
         isUser: false,
         timestamp: new Date()
       };
@@ -116,8 +113,9 @@ What specific area of your business would benefit most from AI automation?`,
       setMessages(prev => [...prev, errorMessage]);
       
       toast({
-        title: "Ready to help!",
-        description: "Your AI Guide is providing helpful responses while optimizing the connection.",
+        title: "Connection Error",
+        description: "Unable to connect to AI service. Check console for details.",
+        variant: "destructive"
       });
     } finally {
       setIsLoading(false);
