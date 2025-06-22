@@ -1,3 +1,4 @@
+
 import React, { useState, useRef, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -47,10 +48,9 @@ const ChatInterface = () => {
 
     try {
       console.log('Sending message to n8n webhook:', inputMessage);
-      console.log('Webhook URL:', 'https://sankhya.app.n8n.cloud/webhook/094fdf6d-4b0b-484a-a80f-2e214a88fa80');
+      console.log('Webhook URL:', 'https://sankhya.app.n8n.cloud/webhook-test/094fdf6d-4b0b-484a-a80f-2e214a88fa80');
       
-      // Try to send the request with proper CORS handling
-      const response = await fetch('https://sankhya.app.n8n.cloud/webhook/094fdf6d-4b0b-484a-a80f-2e214a88fa80', {
+      const response = await fetch('https://sankhya.app.n8n.cloud/webhook-test/094fdf6d-4b0b-484a-a80f-2e214a88fa80', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
