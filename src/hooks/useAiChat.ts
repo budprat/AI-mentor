@@ -21,7 +21,7 @@ export const useAiChat = () => {
       const { conversationHistory, currentMessageContent } = 
         validateAndPrepareConversationHistory(messages, inputMessage);
 
-      const response = await fetch('https://sankhya.app.n8n.cloud/webhook/094fdf6d-4b0b-484a-a80f-2e214a88fa80', {
+      const response = await fetch(import.meta.env.VITE_N8N_WEBHOOK_URL, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
